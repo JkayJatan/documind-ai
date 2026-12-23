@@ -1,145 +1,118 @@
 # DocuMind AI
 
-DocuMind AI is a Python-based retrieval-augmented generation (RAG) project for asking questions about PDF documents. It extracts PDF text, creates semantic embeddings with Google Gemini, stores vectors in a FAISS index, and generates cited answers with Groq.
+DocuMind AI lets you ask questions about PDF documents and get concise answers with source citations. It extracts and chunks PDF text, creates embeddings with Google Gemini, retrieves relevant passages using FAISS, and generates answers with Groq.
 
 ## Features
 
-- Extracts text and page numbers from PDF files
-- Splits document text into overlapping chunks
-- Generates 768-dimensional document and query embeddings
-- Caches embeddings locally to reduce API usage
-- Searches for relevant document chunks with FAISS
-- Rewrites follow-up questions into standalone questions
-- Generates concise answers with numbered source citations
-- Returns the source PDF and page number for each citation
-
-## Project Structure
-
-```text
-ingest.py          PDF loading and text chunking
-embeddings.py      Google Gemini embeddings and local cache
-vector_store.py    FAISS vector index and persistence
-rag.py             Conversation rewriting and answer generation
-test_ingest.py     Tests PDF extraction and chunk overlap
-test_embed.py      Tests semantic embedding and document search
-test_faiss.py      Builds and searches a saved FAISS index
-test_rag.py        Runs interactive RAG questions
-test_chat.py       Runs interactive chat with conversation history
-list_models.py     Lists available Groq models
-.env               API keys and model configuration
-.embed_cache.pkl   Local embedding cache
-index_store/       Saved FAISS index and chunk metadata
-```
+- Upload one or more PDFs through a Streamlit interface.
+- Extract text while preserving each passage's PDF filename and page number.
+- Retrieve relevant passages with semantic embeddings and a local FAISS index.
+- Answer questions with numbered citations and expandable source excerpts.
+- Use recent conversation context to interpret follow-up questions.
+- Cache embeddings and reuse indexes for the same uploaded files.
+- Run the ingestion, retrieval, and chat scripts directly from the command line.
 
 ## Requirements
 
 - Python 3.9 or newer
-- A Google Gemini API key
-- A Groq API key
+- A [Google AI Studio API key](https://aistudio.google.com/apikey) for Gemini embeddings
+- A [Groq API key](https://console.groq.com/keys) for question answering
 
-## Installation
+## Get started
 
-From PowerShell in the project directory:
+Run these commands in PowerShell from the project directory:
 
-```powers
+```powershell
 python -m venv .venv
-.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install pypdf numpy faiss-cpu python-dotenv google-genai groq
+python -m pip install -r requirements.txt
 ```
 
-If script execution is disabled by PowerShell, activate the environment with Command Prompt instead:
+If PowerShell prevents environment activation, you can invoke the environment's Python directly:
 
-```bat
-.venv\Scripts\activate.bat
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-## Configuration
-
-Create a `.env` file in the project root:
+Create a `.env` file in the project root and add your API keys:
 
 ```env
 GOOGLE_API_KEY=your_google_api_key
 GROQ_API_KEY=your_groq_api_key
+```
+
+`GROQ_MODEL` is optional. The default is `openai/gpt-oss-120b`; to choose another model available to your Groq account, add for example:
+
+```env
 GROQ_MODEL=openai/gpt-oss-120b
 ```
 
-`GROQ_MODEL` is optional and defaults to `openai/gpt-oss-120b`.
+Keep `.env` private. Do not commit API keys.
 
-Keep API keys out of source control. `.env`, embedding caches, the FAISS index, virtual environments, and Python cache files should remain ignored by Git.
+## Run the app
 
-To view models available through your Groq account:
+Start the Streamlit interface from the project directory:
 
 ```powershell
-python list_models.py
+streamlit run app.py
 ```
 
-## Usage
+In the app:
 
-### 1. Inspect PDF extraction
+1. Upload one or more PDFs in the **Documents** sidebar.
+2. Select **Process documents** and wait for indexing to complete.
+3. Ask a question in the chat. Answers include numbered citations; expand **Sources** to see the matching PDF, page, and excerpt.
+4. Select **Clear chat** to clear the conversation.
 
-This loads `introduction-to-ai.pdf` and prints the chunking result:
+The app caches a document set's index under `indexes/`, keyed by the uploaded file contents. Re-uploading unchanged files can reuse the saved index. Textless or scanned pages may not be searchable because OCR is not included.
+
+## Command-line scripts
+
+The project also includes scripts for working with the RAG pipeline without the Streamlit UI:
+
+| Script | Purpose |
+| --- | --- |
+| `test_ingest.py` | Inspect PDF text extraction and chunking |
+| `test_faiss.py` | Build and search a FAISS index |
+| `test_rag.py` | Ask questions using the RAG pipeline |
+| `test_chat.py` | Try an interactive chat with conversation history |
+| `test_embed.py` | Try document embeddings and semantic search |
+| `list_models.py` | List models available through your Groq account |
+
+Run a script with:
 
 ```powershell
 python test_ingest.py
 ```
 
-### 2. Build and search the vector index
+Some scripts are interactive or use example PDF filenames in the project. Check the script before running it if you want to use a different document.
 
-Place the PDF you want to index in the project root, update the filename in `test_faiss.py`, and run:
+## How it works
 
-```powershell
-python test_faiss.py
-```
+1. `ingest.py` extracts text from each PDF page and splits it into overlapping chunks.
+2. `embeddings.py` creates normalized Gemini embeddings and caches them in `.embed_cache.pkl`.
+3. `vector_store.py` stores vectors and chunk metadata in a FAISS inner-product index.
+4. `rag.py` embeds the question, retrieves the top passages, and asks Groq to answer from that context.
+5. The answer uses numbered citations, which the app displays alongside the corresponding source filename and page.
 
-The script creates:
+The default retrieval count is four passages. Results with a similarity score below `0.60` are excluded. If the context does not support an answer, the assistant is instructed to say it could not find the answer in the uploaded documents.
 
-- `index_store/index.faiss` - the FAISS index
-- `index_store/chunks.pkl` - the text and source metadata
-- `.embed_cache.pkl` - cached embeddings
-
-Generated files can be rebuilt and should not be committed.
-
-### 3. Ask questions
-
-After building `index_store`, run:
-
-```powershell
-python test_rag.py
-```
-
-For a chat-style session that retains recent conversation context:
-
-```powershell
-python test_chat.py
-```
-
-Enter a blank line to exit either interactive session.
-
-## How It Works
-
-1. `ingest.py` reads PDF pages and splits each page into overlapping text chunks.
-2. `embeddings.py` converts chunks into normalized Gemini embeddings.
-3. `vector_store.py` stores embeddings in a FAISS inner-product index.
-4. `rag.py` converts the user's question into a standalone question when needed.
-5. The system retrieves the most relevant chunks and sends them to Groq as context.
-6. The answer includes numbered citations such as `[1]`, and the source PDF and page are returned with it.
-
-## Example
+## Project structure
 
 ```text
-You (blank to quit): What is artificial intelligence?
-(searched for: What is artificial intelligence?)
-
-Artificial intelligence is the field concerned with building systems that perform tasks requiring intelligence. [1]
-   [1] introduction-to-ai.pdf, page 3
+app.py              Streamlit PDF upload and chat interface
+ingest.py           PDF text extraction and chunking
+embeddings.py       Gemini embeddings and local embedding cache
+vector_store.py     FAISS search and index persistence
+rag.py              Retrieval, conversation context, and Groq answers
+requirements.txt    Python dependencies
+test_*.py           Example and interactive pipeline scripts
+list_models.py      Groq model listing helper
 ```
 
-The exact answer depends on the PDF contents and the configured models.
+Generated files such as `.embed_cache.pkl`, `indexes/`, and `index_store/` are local and excluded from Git.
 
-## Notes
+## Data and API usage
 
-- Blank or scanned PDF pages are skipped because they may contain no extracted text.
-- Questions are limited by a minimum retrieval score of `0.55`.
-- The default RAG retrieval count is four chunks.
-- The embedding cache and FAISS index are local generated artifacts.
+PDF text is sent to Google's Gemini embedding API when embeddings are created. For each question, the question and retrieved excerpts are sent to Groq to generate an answer. Embeddings and indexes are cached locally; review both providers' terms and privacy policies before using sensitive documents.
