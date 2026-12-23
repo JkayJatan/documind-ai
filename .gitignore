@@ -5,3 +5,4 @@ __pycache__/
 *.py[cod]
 .embed_cache.pkl
 index_store/
+indexes/

@@ -66,7 +66,7 @@ def _key(text):
     return hashlib.sha256(f"{MODEL}|{DIM}|{text}".encode()).hexdigest()
 
 
-def embed_documents(texts):
+def embed_documents(texts, progress=None):
     keys = [_key(t) for t in texts]
     missing = [(k, t) for k, t in zip(keys, texts) if k not in _cache]
 
@@ -75,8 +75,11 @@ def embed_documents(texts):
         vecs = _normalize(_call_api([t for _, t in batch], "RETRIEVAL_DOCUMENT"))
         for (k, _), v in zip(batch, vecs):
             _cache[k] = v
-        CACHE_FILE.write_bytes(pickle.dumps(_cache))    # save progress each batch
-        print(f"Embedded {min(i + BATCH_SIZE, len(missing))}/{len(missing)} new chunks")
+        CACHE_FILE.write_bytes(pickle.dumps(_cache))
+        done = min(i + BATCH_SIZE, len(missing))
+        print(f"Embedded {done}/{len(missing)} new chunks")
+        if progress:
+            progress(done, len(missing))
 
     return np.stack([_cache[k] for k in keys])
 
